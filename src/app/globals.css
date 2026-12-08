@@ -1,0 +1,65 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html,
+  body {
+    background-color: #090b10;
+    color: #f1f5f9;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #222938 #090b10;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: #090b10;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: #222938;
+  border-radius: 3px;
+}
+
+/* Solana Wallet Adapter dark terminal overrides */
+.wallet-adapter-button-trigger {
+  background-color: #171c28 !important;
+  border: 1px solid #222938 !important;
+  color: #e2e8f0 !important;
+  font-family: var(--font-jetbrains-mono), monospace !important;
+  font-size: 12px !important;
+  height: 32px !important;
+  padding: 0 12px !important;
+  border-radius: 6px !important;
+}
+
+.wallet-adapter-button-trigger:hover {
+  background-color: #1e2535 !important;
+  border-color: #10b981 !important;
+}
+
+.wallet-adapter-modal-wrapper {
+  background-color: #11151e !important;
+  border: 1px solid #222938 !important;
+  color: #f1f5f9 !important;
+}
+
+.wallet-adapter-modal-button-close {
+  background-color: #171c28 !important;
+}
