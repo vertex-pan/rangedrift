@@ -3,7 +3,9 @@
 **Live Demo:** [https://drift.woundcare.fun](https://drift.woundcare.fun)  
 **Track:** Superteam Earn × CoinGecko Long Tail Hackathon — *Trading & Financial Markets*
 
-RangeDrift helps Solana Concentrated Liquidity Market Maker (CLMM) liquidity providers compare competing pools across **Raydium CLMM**, **Orca Whirlpools**, and **Meteora DLMM**, inspect on-chain pool verification alongside live CoinGecko/GeckoTerminal market data, and simulate whether **Lazy Hold**, **Auto-Rebalance**, or **50/50 HODL** performs better under real hourly price volatility.
+RangeDrift helps Solana Concentrated Liquidity Market Maker (CLMM) liquidity providers compare competing pools across **Raydium CLMM**, **Orca Whirlpools**, and **Meteora DLMM**, inspect on-chain pool verification alongside live CoinGecko/GeckoTerminal market data, and simulate whether **Lazy Hold**, **Active Rebalance**, or **Pure HODL** performs better under real hourly price volatility.
+
+![RangeDrift Live Walkthrough](docs/media/rangedrift-demo.gif)
 
 ---
 
@@ -104,7 +106,15 @@ RangeDrift uses zero native binaries and zero databases, so it deploys to Vercel
 ## Demo & Screenshots
 
 - **Live URL:** [https://drift.woundcare.fun](https://drift.woundcare.fun)
-- *Final UI screenshots and <=3 min walkthrough video link will be added in the final submission update.*
+- **Demo Video (<= 3 min):** `<DEMO_VIDEO_URL>` *(replace with public YouTube / Loom / X link before submission)*
+
+| Cross-DEX Pool Arena | Interactive OHLCV & Range Controls |
+|---|---|
+| ![Head-to-Head Pool Arena comparing Orca, Meteora, and Raydium](docs/media/01-pool-arena.png)<br>*Live CoinGecko/GeckoTerminal pool discovery across Orca Whirlpools, Meteora DLMM, and Raydium CLMM with TVL, 24h volume, fee/TVL yield, and token risk indicators.* | ![Historical OHLCV Candlestick Chart and Range Controls](docs/media/02-range-ohlcv.png)<br>*Interactive hourly OHLCV chart with `[P_min, P_max]` shaded LP zone, active rebalance step bands, red trigger markers, volatility presets, and deposit split.* |
+
+| 3-Strategy Verdict Replay | Inspect Math & CoinGecko Audit Drawer |
+|---|---|
+| ![3-Strategy Verdict Replay comparing Active Rebalance, Lazy Hold, and Pure HODL](docs/media/03-strategy-verdict.png)<br>*Side-by-side PnL curve and breakdown of Fees Earned, Impermanent Loss, Rebalance Costs, in-range percentage, and individual rebalance events.* | ![Inspect Math and CoinGecko Data Sources Drawer](docs/media/04-inspect-math-drawer.png)<br>*Zero-black-box audit drawer verifying `LazyHold - HODL ≡ Fees + IL` (`$0.00e+0` residual), closed-form CLMM formulas, and live CoinGecko endpoint provenance.* |
 
 ---
 
