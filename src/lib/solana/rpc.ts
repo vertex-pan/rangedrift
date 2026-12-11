@@ -15,6 +15,14 @@ const DEFAULT_SOLANA_RPC_URL = "https://api.mainnet-beta.solana.com";
 const FALLBACK_SOLANA_RPC_URL = "https://solana-rpc.publicnode.com";
 const RPC_TIMEOUT_MS = 10_000;
 const TELEMETRY_CACHE_TTL_MS = 30_000;
+const MAX_TELEMETRY_CACHE_ENTRIES = 300;
+
+export function sanitizeRpcErrorMessage(raw: string): string {
+  return raw
+    .replace(/https?:\/\/[^\s"'<>]+/gi, "[RPC_URL]")
+    .replace(/(api[-_]?key|token|secret)[=:\s]+[^\s&,"']+/gi, "$1=[REDACTED]")
+    .slice(0, 200);
+}
 
 export interface ProgramOwnerMatch {
   verified: boolean;
@@ -40,6 +48,8 @@ export interface PoolTelemetryResponse {
   matchedProtocolName: string | null;
   poolLamports: number | null;
   baseMintDecimals: number | null;
+  mintAuthorityActive: boolean | null;
+  freezeAuthorityActive: boolean | null;
   solPriceUsd: number | null;
   priorityFeeMicroLamportsP75: number;
   estimatedRebalanceFeeSol: number;
@@ -172,7 +182,7 @@ async function callSolanaRpc<T>(
       };
       if (json.error) {
         lastError = new SolanaRpcError(
-          json.error.message || "Solana RPC returned an error",
+          sanitizeRpcErrorMessage(json.error.message || "Solana RPC returned an error"),
           502,
         );
         continue;
@@ -181,7 +191,7 @@ async function callSolanaRpc<T>(
     } catch (err) {
       lastError =
         err instanceof Error
-          ? new SolanaRpcError(err.message, 502)
+          ? new SolanaRpcError(sanitizeRpcErrorMessage(err.message), 502)
           : new SolanaRpcError("Solana RPC request failed", 502);
     } finally {
       clearTimeout(timer);
@@ -238,7 +248,11 @@ export async function fetchPoolOnChainTelemetry(
       value: {
         data?: {
           parsed?: {
-            info?: { decimals?: number };
+            info?: {
+              decimals?: number;
+              mintAuthority?: string | null;
+              freezeAuthority?: string | null;
+            };
           };
         };
       } | null;
@@ -252,10 +266,19 @@ export async function fetchPoolOnChainTelemetry(
 
   const owner = poolAccountRes?.value?.owner ?? null;
   const match = matchClmmProgramOwner(owner);
-  const decimalsRaw = mintAccountRes?.value?.data?.parsed?.info?.decimals;
+  const mintInfo = mintAccountRes?.value?.data?.parsed?.info;
+  const decimalsRaw = mintInfo?.decimals;
   const baseMintDecimals =
     typeof decimalsRaw === "number" && Number.isFinite(decimalsRaw)
       ? decimalsRaw
+      : null;
+  const mintAuthorityActive =
+    mintInfo !== undefined
+      ? typeof mintInfo.mintAuthority === "string" && mintInfo.mintAuthority.length > 0
+      : null;
+  const freezeAuthorityActive =
+    mintInfo !== undefined
+      ? typeof mintInfo.freezeAuthority === "string" && mintInfo.freezeAuthority.length > 0
       : null;
 
   const feeValues = Array.isArray(feesRes)
@@ -275,6 +298,8 @@ export async function fetchPoolOnChainTelemetry(
     matchedProtocolName: match.protocolName,
     poolLamports: poolAccountRes?.value?.lamports ?? null,
     baseMintDecimals,
+    mintAuthorityActive,
+    freezeAuthorityActive,
     solPriceUsd,
     priorityFeeMicroLamportsP75: feeEstimate.priorityFeeMicroLamportsP75,
     estimatedRebalanceFeeSol: feeEstimate.estimatedRebalanceFeeSol,
@@ -284,9 +309,22 @@ export async function fetchPoolOnChainTelemetry(
     cached: false,
   };
 
+  const nowMs = Date.now();
+  if (telemetryCache.has(cacheKey)) {
+    telemetryCache.delete(cacheKey);
+  } else if (telemetryCache.size >= MAX_TELEMETRY_CACHE_ENTRIES) {
+    for (const [k, v] of telemetryCache.entries()) {
+      if (nowMs >= v.expiresAt) telemetryCache.delete(k);
+    }
+    if (telemetryCache.size >= MAX_TELEMETRY_CACHE_ENTRIES) {
+      const oldestKey = telemetryCache.keys().next().value;
+      if (oldestKey !== undefined) telemetryCache.delete(oldestKey);
+    }
+  }
+
   telemetryCache.set(cacheKey, {
     data: payload,
-    expiresAt: Date.now() + TELEMETRY_CACHE_TTL_MS,
+    expiresAt: nowMs + TELEMETRY_CACHE_TTL_MS,
   });
 
   return payload;

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   computeCandleFeeUsd,
   computeCandleInRangeFraction,
+  computeConcentrationMultiplier,
   computeImpermanentLoss,
   computeInitialPosition,
   computePositionAtPrice,
@@ -99,5 +100,33 @@ describe("CLMM concentrated liquidity mathematics", () => {
     });
 
     expect(fee).toBeCloseTo(1.25, 8);
+  });
+
+  it("rewards tighter CLMM ranges with a higher concentration multiplier and fee share", () => {
+    const tightConc = computeConcentrationMultiplier(95, 105);
+    const wideConc = computeConcentrationMultiplier(50, 200);
+    expect(tightConc).toBeGreaterThan(wideConc);
+    expect(tightConc).toBeLessThanOrEqual(12);
+
+    const tightFee = computeCandleFeeUsd({
+      candleVolumeUsd: 100_000,
+      feeTierBps: 25,
+      positionValueUsd: 1_000,
+      poolTvlUsd: 100_000,
+      activeLiquidityRatio: 1.0,
+      inRangeFraction: 1,
+      concentrationMultiplier: tightConc,
+    });
+    const wideFee = computeCandleFeeUsd({
+      candleVolumeUsd: 100_000,
+      feeTierBps: 25,
+      positionValueUsd: 1_000,
+      poolTvlUsd: 100_000,
+      activeLiquidityRatio: 1.0,
+      inRangeFraction: 1,
+      concentrationMultiplier: wideConc,
+    });
+
+    expect(tightFee).toBeGreaterThan(wideFee);
   });
 });

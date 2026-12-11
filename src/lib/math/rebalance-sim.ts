@@ -2,6 +2,7 @@ import type { OhlcvCandle } from "@/lib/coingecko/types";
 import {
   computeCandleFeeUsd,
   computeCandleInRangeFraction,
+  computeConcentrationMultiplier,
   computeInitialPosition,
   computePositionAtPrice,
 } from "@/lib/math/clmm";
@@ -60,6 +61,7 @@ export interface StrategyMetrics {
   rebalanceCostUsd: number;
   rebalanceCount: number;
   timeInRangePct: number;
+  breakevenDays: number | null;
 }
 
 export interface MathAuditMetadata {
@@ -71,6 +73,8 @@ export interface MathAuditMetadata {
   initialBaseSharePct: number;
   initialQuoteSharePct: number;
   rangeMultiplier: number;
+  concentrationMultiplier: number;
+  totalRealizedIlDeltaUsd: number;
   activeLiquidityRatio: number;
   feeTierBps: number;
   slippageBps: number;
@@ -132,6 +136,7 @@ export function runRebalanceSimulation(
   const entryPrice = candles[0].close;
   const initialPos = computeInitialPosition(capitalUsd, entryPrice, pMin, pMax);
   const rangeMultiplier = Math.max(1.001, Math.sqrt(pMax / pMin));
+  const initialConcentration = computeConcentrationMultiplier(pMin, pMax);
 
   // HODL benchmark holds the exact initial token basket (x0 base + y0 quote)
   const hodlBaseAmount = initialPos.baseAmount;
@@ -185,6 +190,7 @@ export function runRebalanceSimulation(
       poolTvlUsd,
       activeLiquidityRatio,
       inRangeFraction: lazyOverlap,
+      concentrationMultiplier: initialConcentration,
     });
     const lazyHoldUsd = lazySnap.valueUsd + lazyFeesUsd;
 
@@ -208,6 +214,7 @@ export function runRebalanceSimulation(
       consecutiveOutOfRange += 1;
     }
 
+    const activeConcentration = computeConcentrationMultiplier(curPMin, curPMax);
     activeFeesUsd += computeCandleFeeUsd({
       candleVolumeUsd: candle.volume,
       feeTierBps,
@@ -215,13 +222,14 @@ export function runRebalanceSimulation(
       poolTvlUsd,
       activeLiquidityRatio,
       inRangeFraction: activeOverlap,
+      concentrationMultiplier: activeConcentration,
     });
 
     let rebalanced = false;
     const canRebalance =
       consecutiveOutOfRange >= triggerHours &&
       i < candles.length - 1 &&
-      activeSnap.valueUsd > solanaGasCostUsd;
+      activeSnap.valueUsd > solanaGasCostUsd + 0.01;
 
     if (canRebalance) {
       const oldPMin = curPMin;
@@ -239,16 +247,18 @@ export function runRebalanceSimulation(
 
       const swapVolumeUsd =
         Math.abs(targetPos.baseAmount - activeSnap.baseAmount) * pNow;
-      const swapCostUsd =
+      const rawSwapCostUsd =
         swapVolumeUsd * ((feeTierBps + slippageBps) / 10_000);
       const gasCostUsd = solanaGasCostUsd;
-      const totalCostUsd = swapCostUsd + gasCostUsd;
+      const maxDeductible = Math.max(0, capitalBeforeUsd - 0.01);
+      const totalCostUsd = Math.min(maxDeductible, rawSwapCostUsd + gasCostUsd);
+      const swapCostUsd = Math.max(0, totalCostUsd - gasCostUsd);
 
       const realizedIlDeltaUsd =
         capitalBeforeUsd - (segmentEntryBase * pNow + segmentEntryQuote);
       totalRealizedIlDeltaUsd += realizedIlDeltaUsd;
 
-      const capitalAfterUsd = Math.max(0.01, capitalBeforeUsd - totalCostUsd);
+      const capitalAfterUsd = capitalBeforeUsd - totalCostUsd;
       const nextPos = computeInitialPosition(
         capitalAfterUsd,
         pNow,
@@ -332,6 +342,20 @@ export function runRebalanceSimulation(
   const activeIlUsd =
     activeFinalSnap.valueUsd + totalRebalanceCostUsd - hodlFinalUsd;
 
+  const windowDays = Math.max(1 / 24, totalCandles / 24);
+  const computeBreakevenDays = (
+    feesUsd: number,
+    ilUsd: number,
+    rebCostUsd: number,
+  ): number | null => {
+    const dragUsd = Math.max(0, -ilUsd) + Math.max(0, rebCostUsd);
+    if (dragUsd <= 0) return 0;
+    if (feesUsd <= 0) return null;
+    const dailyFeeRate = feesUsd / windowDays;
+    if (dailyFeeRate <= 0) return null;
+    return Number((dragUsd / dailyFeeRate).toFixed(1));
+  };
+
   const activeMetrics: StrategyMetrics = {
     id: "active_rebalance",
     label: "Active Rebalance",
@@ -343,6 +367,7 @@ export function runRebalanceSimulation(
     rebalanceCostUsd: totalRebalanceCostUsd,
     rebalanceCount: rebalanceEvents.length,
     timeInRangePct: (activeInRangeHours / totalCandles) * 100,
+    breakevenDays: computeBreakevenDays(activeFeesUsd, activeIlUsd, totalRebalanceCostUsd),
   };
 
   const lazyMetrics: StrategyMetrics = {
@@ -356,6 +381,7 @@ export function runRebalanceSimulation(
     rebalanceCostUsd: 0,
     rebalanceCount: 0,
     timeInRangePct: (lazyInRangeHours / totalCandles) * 100,
+    breakevenDays: computeBreakevenDays(lazyFeesUsd, lazyIlUsd, 0),
   };
 
   const hodlMetrics: StrategyMetrics = {
@@ -369,6 +395,7 @@ export function runRebalanceSimulation(
     rebalanceCostUsd: 0,
     rebalanceCount: 0,
     timeInRangePct: 0,
+    breakevenDays: null,
   };
 
   const allStrategies = [activeMetrics, lazyMetrics, hodlMetrics];
@@ -399,6 +426,8 @@ export function runRebalanceSimulation(
       initialBaseSharePct: initialPos.baseSharePct,
       initialQuoteSharePct: initialPos.quoteSharePct,
       rangeMultiplier,
+      concentrationMultiplier: Number(initialConcentration.toFixed(2)),
+      totalRealizedIlDeltaUsd,
       activeLiquidityRatio,
       feeTierBps,
       slippageBps,
@@ -410,7 +439,7 @@ export function runRebalanceSimulation(
         depositSplit:
           "L = capital / ((1/sqrt(P0) - 1/sqrt(P_max))*P0 + (sqrt(P0) - sqrt(P_min)))",
         feeShare:
-          "fee_t = volume_t * (feeBps / 10000) * (posValue / (TVL * activeLiqRatio + posValue)) * overlap_t",
+          "conc = clamp(1 / (1 - (P_min/P_max)^0.25), 1, 12); fee_t = volume_t * (feeBps / 10000) * ((posValue * conc) / (TVL * activeLiqRatio + posValue * conc)) * overlap_t",
         impermanentLoss:
           "IL(P) = LP_principal(P) - (x0 * P + y0); LazyHold - HODL = Fees + IL",
         rebalanceCost:

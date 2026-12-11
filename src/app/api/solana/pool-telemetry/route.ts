@@ -11,7 +11,6 @@ export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
   const pool = searchParams.get("pool")?.trim() || "";
   const baseMint = searchParams.get("baseMint")?.trim() || "";
-  const solPriceParam = searchParams.get("solPriceUsd")?.trim();
 
   if (!isValidSolanaAddress(pool) || !isValidSolanaAddress(baseMint)) {
     return NextResponse.json(
@@ -23,20 +22,8 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  let solPriceOverride: number | null = null;
-  if (solPriceParam) {
-    const parsed = Number(solPriceParam);
-    if (Number.isFinite(parsed) && parsed > 0) {
-      solPriceOverride = parsed;
-    }
-  }
-
   try {
-    const telemetry = await fetchPoolOnChainTelemetry(
-      pool,
-      baseMint,
-      solPriceOverride,
-    );
+    const telemetry = await fetchPoolOnChainTelemetry(pool, baseMint);
     return NextResponse.json(telemetry);
   } catch (err) {
     const status = err instanceof SolanaRpcError ? err.status : 502;

@@ -66,9 +66,9 @@ export function parseFeeTierBps(
   for (const candidate of rawCandidates) {
     const num = toFiniteNumber(candidate);
     if (num !== null && num > 0) {
-      // If expressed as percentage like 0.25 -> 25 bps; if already bps like 25 -> keep as bps when >= 1 and integer?
-      // GeckoTerminal/onchain percentage fields are percentage (e.g. 0.04, 0.25, 1.0) or decimal (0.0025).
-      const bps = num < 0.02 ? Math.round(num * 10_000) : Math.round(num * 100);
+      // GeckoTerminal percentage fields are expressed as percentages (e.g. 0.01 = 1 bps, 0.04 = 4 bps, 0.25 = 25 bps, 1.0 = 100 bps)
+      // while decimal ratios are < 0.01 (e.g. 0.0005 = 5 bps, 0.0025 = 25 bps, 0.003 = 30 bps).
+      const bps = num < 0.01 ? Math.round(num * 10_000) : Math.round(num * 100);
       if (bps > 0 && bps <= 1000) {
         return { apiFeeTierBps: bps, feeTierSource: "api" };
       }

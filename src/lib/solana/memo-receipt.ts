@@ -42,8 +42,16 @@ export function buildSimulationMemoText(input: MemoReceiptInput): string {
     trap,
   ].join("|");
 
-  // Keep memo comfortably under 240 UTF-8 bytes
-  return full.slice(0, 230);
+  // Keep memo strictly <= 230 UTF-8 bytes without splitting multi-byte characters
+  let out = "";
+  let bytes = 0;
+  for (const ch of full) {
+    const chBytes = Buffer.byteLength(ch, "utf8");
+    if (bytes + chBytes > 230) break;
+    out += ch;
+    bytes += chBytes;
+  }
+  return out;
 }
 
 export function buildMemoReceiptTransaction(

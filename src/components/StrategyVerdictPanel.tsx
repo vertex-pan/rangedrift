@@ -232,6 +232,13 @@ export function StrategyVerdictPanel({
               ? `${days}D replay for ${pool.name} (${pool.dexName}) · Starting capital ${formatUsdCompact(capitalUsd)}`
               : "Side-by-side historical replay of Net PnL, fees earned, and realized IL leakage"}
           </p>
+          {pool &&
+            pool.quoteSymbol !== "USDC" &&
+            pool.quoteSymbol !== "USDT" && (
+              <p className="mt-1 font-mono text-[10px] text-signal-amber/90">
+                Note: Non-stablecoin quote ({pool.quoteSymbol}) — candles &amp; PnL are normalized to USD proxy pricing.
+              </p>
+            )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -636,6 +643,18 @@ export function StrategyVerdictPanel({
                         {strat.id === "hodl"
                           ? "N/A"
                           : `${strat.rebalanceCount}x · ${formatPercent(strat.timeInRangePct, 1)}`}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-terminal-muted">Est. Breakeven</span>
+                      <span className="text-slate-200">
+                        {strat.id === "hodl"
+                          ? "N/A"
+                          : strat.breakevenDays === null
+                            ? "—"
+                            : strat.breakevenDays === 0
+                              ? "Covered"
+                              : `${strat.breakevenDays.toFixed(1)}d`}
                       </span>
                     </div>
                   </div>

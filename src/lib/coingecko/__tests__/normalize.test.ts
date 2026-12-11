@@ -167,6 +167,14 @@ describe("CoinGecko normalization & anti-spam guards", () => {
       apiFeeTierBps: 25,
       feeTierSource: "api",
     });
+    expect(parseFeeTierBps("USDC / USDT", { fee_percentage: 0.01 })).toEqual({
+      apiFeeTierBps: 1,
+      feeTierSource: "api",
+    });
+    expect(parseFeeTierBps("SOL / USDC", { fee_tier: 0.0025 })).toEqual({
+      apiFeeTierBps: 25,
+      feeTierSource: "api",
+    });
     expect(parseFeeTierBps("SOL / USDC")).toEqual({
       apiFeeTierBps: null,
       feeTierSource: "protocol_default",
@@ -261,5 +269,16 @@ describe("TtlCache stale-while-error fallback & deduplication", () => {
     expect(staleFallback.stale).toBe(true);
     expect(staleFallback.fetchedAt).toBe(first.fetchedAt);
     expect(staleFallback.data).toEqual({ ok: 1 });
+  });
+
+  it("evicts oldest entries once maxEntries capacity is reached", () => {
+    const cache = new TtlCache(10);
+    for (let i = 0; i < 15; i += 1) {
+      cache.set(`key:${i}`, i, 60_000, { mode: "public", endpoint: `/p/${i}` }, 1000);
+    }
+    expect(cache.get("key:0", 1000)).toBeNull();
+    expect(cache.get("key:4", 1000)).toBeNull();
+    expect(cache.get("key:5", 1000)?.value).toBe(5);
+    expect(cache.get("key:14", 1000)?.value).toBe(14);
   });
 });

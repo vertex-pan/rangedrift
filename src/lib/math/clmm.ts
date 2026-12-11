@@ -31,6 +31,24 @@ export interface CandleFeeParams {
   poolTvlUsd: number;
   activeLiquidityRatio: number;
   inRangeFraction: number;
+  concentrationMultiplier?: number;
+}
+
+export function computeConcentrationMultiplier(
+  pMin: number,
+  pMax: number,
+  maxMultiplier = 12,
+): number {
+  if (!Number.isFinite(pMin) || !Number.isFinite(pMax) || pMin <= 0 || pMax <= pMin) {
+    return 1;
+  }
+  const ratioQuarter = Math.pow(pMin / pMax, 0.25);
+  const denom = 1 - ratioQuarter;
+  if (!Number.isFinite(denom) || denom <= 1e-6) {
+    return maxMultiplier;
+  }
+  const raw = 1 / denom;
+  return Math.min(maxMultiplier, Math.max(1, raw));
 }
 
 function assertPositiveFinite(value: number, label: string): void {
@@ -221,8 +239,15 @@ export function computeCandleFeeUsd(params: CandleFeeParams): number {
   }
 
   const clampedRatio = Math.min(1, Math.max(0.05, params.activeLiquidityRatio));
+  const concentration =
+    params.concentrationMultiplier !== undefined &&
+    Number.isFinite(params.concentrationMultiplier) &&
+    params.concentrationMultiplier > 0
+      ? Math.min(20, Math.max(1, params.concentrationMultiplier))
+      : 1;
+  const effectivePosValue = params.positionValueUsd * concentration;
   const activePoolTvl = Math.max(1, params.poolTvlUsd * clampedRatio);
-  const share = params.positionValueUsd / (activePoolTvl + params.positionValueUsd);
+  const share = effectivePosValue / (activePoolTvl + effectivePosValue);
   const feeRate = params.feeTierBps / 10_000;
   const overlap = Math.min(1, Math.max(0, params.inRangeFraction));
 

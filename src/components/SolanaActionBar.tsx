@@ -75,6 +75,11 @@ export function SolanaActionBar({
   const [txSignature, setTxSignature] = useState<string | null>(null);
   const [txError, setTxError] = useState<string | null>(null);
 
+  useEffect(() => {
+    setTxSignature(null);
+    setTxError(null);
+  }, [receiptCluster, pool?.address]);
+
   const activeWalletAddress = useMemo(() => {
     if (connected && publicKey) return publicKey.toBase58();
     const trimmed = readOnlyAddress.trim();
@@ -156,6 +161,10 @@ export function SolanaActionBar({
     });
   }, [pool, simulation, days, pMin, pMax]);
 
+  const memoByteLength = useMemo(() => {
+    if (!memoPreview) return 0;
+    return new TextEncoder().encode(memoPreview).length;
+  }, [memoPreview]);
   function handleReadOnlySubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const trimmed = readOnlyAddress.trim();
@@ -183,7 +192,12 @@ export function SolanaActionBar({
     setTxSignature(null);
 
     try {
-      const conn = new Connection(clusterApiUrl(receiptCluster), "confirmed");
+      const rpcUrl =
+        receiptCluster === "mainnet-beta"
+          ? process.env.NEXT_PUBLIC_SOLANA_RPC_URL?.trim() ||
+            "https://solana-rpc.publicnode.com"
+          : clusterApiUrl("devnet");
+      const conn = new Connection(rpcUrl, "confirmed");
       const tx = buildMemoReceiptTransaction(publicKey, memoPreview);
       const { blockhash, lastValidBlockHeight } =
         await conn.getLatestBlockhash("confirmed");
@@ -276,6 +290,42 @@ export function SolanaActionBar({
                   </span>
                 </div>
 
+                {(telemetry.mintAuthorityActive !== null ||
+                  telemetry.freezeAuthorityActive !== null) && (
+                  <div className="flex justify-between">
+                    <span className="text-terminal-muted">Mint / Freeze Auth</span>
+                    <span className="text-slate-100">
+                      <span
+                        className={
+                          telemetry.mintAuthorityActive
+                            ? "text-signal-amber"
+                            : "text-signal-emerald"
+                        }
+                      >
+                        {telemetry.mintAuthorityActive === null
+                          ? "—"
+                          : telemetry.mintAuthorityActive
+                            ? "Active"
+                            : "Revoked"}
+                      </span>
+                      {" / "}
+                      <span
+                        className={
+                          telemetry.freezeAuthorityActive
+                            ? "text-signal-amber"
+                            : "text-signal-emerald"
+                        }
+                      >
+                        {telemetry.freezeAuthorityActive === null
+                          ? "—"
+                          : telemetry.freezeAuthorityActive
+                            ? "Active"
+                            : "Revoked"}
+                      </span>
+                    </span>
+                  </div>
+                )}
+
                 <div className="flex justify-between">
                   <span className="text-terminal-muted">Priority Fee (p75)</span>
                   <span className="text-slate-100">
@@ -302,7 +352,7 @@ export function SolanaActionBar({
                 {gasIsLiveRpc ? "Live RPC Auto" : "Manual Override"}
               </strong>
             </span>
-            {!gasIsLiveRpc && telemetry?.estimatedRebalanceFeeUsd !== null && (
+            {!gasIsLiveRpc && telemetry?.estimatedRebalanceFeeUsd != null && (
               <button
                 type="button"
                 onClick={onResetGasToLive}
@@ -475,7 +525,7 @@ export function SolanaActionBar({
             {memoPreview && (
               <div className="rounded border border-terminal-border bg-terminal-panel p-2 font-mono text-[10px] text-terminal-muted">
                 <div className="mb-0.5 uppercase text-[9px] tracking-wider text-slate-400">
-                  Memo v2 Payload ({memoPreview.length} bytes)
+                  Memo v2 Payload ({memoByteLength} bytes)
                 </div>
                 <div className="break-all text-slate-300">{memoPreview}</div>
               </div>

@@ -15,11 +15,15 @@ export function SolanaWalletProvider({
   children: React.ReactNode;
 }) {
   const endpoint = useMemo(() => {
+    const customRpc = process.env.NEXT_PUBLIC_SOLANA_RPC_URL?.trim();
+    if (customRpc) return customRpc;
     const net =
       process.env.NEXT_PUBLIC_SOLANA_NETWORK === "devnet"
         ? "devnet"
         : "mainnet-beta";
-    return clusterApiUrl(net);
+    return net === "mainnet-beta"
+      ? "https://solana-rpc.publicnode.com"
+      : clusterApiUrl("devnet");
   }, []);
 
   // Wallet Standard auto-detects Phantom, Solflare, Backpack, OKX, etc.

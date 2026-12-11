@@ -262,9 +262,9 @@ export function InspectMathDrawer({
                 </div>
               </div>
               <div className="rounded border border-terminal-border bg-terminal-bg p-2.5">
-                <div className="text-terminal-muted">Active Liq / Trigger / Gas</div>
+                <div className="text-terminal-muted">Conc / Active Liq / Trigger / Gas</div>
                 <div className="mt-0.5 text-slate-100">
-                  {(mathAudit.activeLiquidityRatio * 100).toFixed(0)}% ·{" "}
+                  {mathAudit.concentrationMultiplier}x · {(mathAudit.activeLiquidityRatio * 100).toFixed(0)}% ·{" "}
                   {mathAudit.rebalanceTriggerHours}h · $
                   {mathAudit.solanaGasCostUsd.toFixed(3)}
                 </div>

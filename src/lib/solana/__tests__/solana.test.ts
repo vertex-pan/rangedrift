@@ -16,6 +16,7 @@ import {
 import {
   computeRebalanceFeeEstimate,
   matchClmmProgramOwner,
+  sanitizeRpcErrorMessage,
 } from "@/lib/solana/rpc";
 
 describe("Solana integration helpers", () => {
@@ -114,5 +115,27 @@ describe("Solana integration helpers", () => {
     const tx = buildMemoReceiptTransaction(payer, text);
     expect(tx.instructions).toHaveLength(1);
     expect(tx.instructions[0].programId.toBase58()).toBe(MEMO_PROGRAM_ID);
+
+    // Multi-byte UTF-8 emoji pool name stays strictly <= 230 UTF-8 bytes
+    const emojiText = buildSimulationMemoText({
+      poolName: "🚀🔥💎".repeat(40),
+      dexName: "Orca Whirlpools",
+      poolAddress: "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE",
+      days: 30,
+      pMin: 95,
+      pMax: 105,
+      simulation: sim,
+    });
+    expect(Buffer.byteLength(emojiText, "utf8")).toBeLessThanOrEqual(230);
+  });
+
+  it("sanitizes RPC URLs and API keys from Solana error messages", () => {
+    const raw =
+      "fetch failed https://mainnet.helius-rpc.com/?api-key=secret123456 token=abcdef";
+    const clean = sanitizeRpcErrorMessage(raw);
+    expect(clean).not.toContain("secret123456");
+    expect(clean).not.toContain("helius-rpc.com");
+    expect(clean).not.toContain("abcdef");
+    expect(clean).toContain("[RPC_URL]");
   });
 });

@@ -151,6 +151,7 @@ export async function fetchPoolsForCustomQuery(
 export async function fetchPoolOhlcv(
   poolAddress: string,
   days: 7 | 14 | 30,
+  token: "base" | "quote" = "base",
 ): Promise<OhlcvApiResponse> {
   const pool = poolAddress.trim();
   if (!isValidSolanaAddress(pool)) {
@@ -158,7 +159,8 @@ export async function fetchPoolOhlcv(
   }
 
   const limit = days === 7 ? 168 : days === 14 ? 336 : 720;
-  const path = `/networks/solana/pools/${pool}/ohlcv/hour?aggregate=1&limit=${limit}`;
+  const tokenParam = token === "quote" ? "&token=quote" : "";
+  const path = `/networks/solana/pools/${pool}/ohlcv/hour?aggregate=1&limit=${limit}${tokenParam}`;
 
   const res = await fetchOnchainJson<RawOhlcvResponse>(path, CACHE_TTL_MS.ohlcv);
   const candles = normalizeOhlcvList(res.data?.data?.attributes?.ohlcv_list);

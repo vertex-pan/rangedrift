@@ -83,6 +83,11 @@ export interface FetchResult<T> {
 export class TtlCache {
   private readonly store = new Map<string, CacheEntry<unknown>>();
   private readonly inFlight = new Map<string, Promise<FetchResult<unknown>>>();
+  private readonly maxEntries: number;
+
+  constructor(maxEntries = 500) {
+    this.maxEntries = Math.max(10, maxEntries);
+  }
 
   get<T>(key: string, nowMs = Date.now()): CacheEntry<T> | null {
     const entry = this.store.get(key);
@@ -110,6 +115,14 @@ export class TtlCache {
       mode: meta.mode,
       endpoint: meta.endpoint,
     };
+    if (this.store.has(key)) {
+      this.store.delete(key);
+    } else if (this.store.size >= this.maxEntries) {
+      const oldestKey = this.store.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.store.delete(oldestKey);
+      }
+    }
     this.store.set(key, entry);
     return entry;
   }

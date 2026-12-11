@@ -101,6 +101,31 @@ describe("Rebalance Trap simulation engine", () => {
       8,
     );
   });
+
+  it("computes breakevenDays and preserves exact identity even near capital exhaustion", () => {
+    const candles = makeCandles([100, 80, 75, 120, 125, 70, 65, 130, 135], 10_000);
+    const res = runRebalanceSimulation({
+      candles,
+      capitalUsd: 0.5,
+      pMin: 95,
+      pMax: 105,
+      poolTvlUsd: 500_000,
+      feeTierBps: 25,
+      rebalanceTriggerHours: 1,
+      slippageBps: 100,
+      solanaGasCostUsd: 0.2,
+    });
+
+    const { activeRebalance, lazyHold, hodl } = res.strategies;
+    expect(activeRebalance.finalValueUsd - hodl.finalValueUsd).toBeCloseTo(
+      activeRebalance.feesEarnedUsd +
+        activeRebalance.impermanentLossUsd -
+        activeRebalance.rebalanceCostUsd,
+      6,
+    );
+    expect(lazyHold.breakevenDays).not.toBeNull();
+    expect(res.mathAudit.concentrationMultiplier).toBeGreaterThan(1);
+  });
 });
 
 describe("Volatility-driven range presets", () => {

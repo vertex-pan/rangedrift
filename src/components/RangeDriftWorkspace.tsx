@@ -89,6 +89,10 @@ export function RangeDriftWorkspace() {
   const [activeLiquidityRatio, setActiveLiquidityRatio] = useState(1.0);
   const [solanaGasCostUsd, setSolanaGasCostUsd] = useState(0.02);
   const [gasOverriddenByUser, setGasOverriddenByUser] = useState(false);
+  const gasOverriddenRef = useRef(false);
+  useEffect(() => {
+    gasOverriddenRef.current = gasOverriddenByUser;
+  }, [gasOverriddenByUser]);
 
   // Inspect Math Drawer
   const [inspectMathOpen, setInspectMathOpen] = useState(false);
@@ -180,11 +184,19 @@ export function RangeDriftWorkspace() {
       fetchedRiskMintsRef.current.add(mint);
       setRiskLoadingByMint((prev) => ({ ...prev, [mint]: true }));
 
-      fetch(`/api/token-risk?mint=${encodeURIComponent(mint)}`, {
+      const matchingPool = pools.find((p) => p.baseMint === mint && p.poolCreatedAt);
+      const createdParam = matchingPool?.poolCreatedAt
+        ? `&poolCreatedAt=${encodeURIComponent(matchingPool.poolCreatedAt)}`
+        : "";
+
+      fetch(`/api/token-risk?mint=${encodeURIComponent(mint)}${createdParam}`, {
         signal: controller.signal,
       })
         .then(async (res) => {
-          if (!res.ok) return null;
+          if (!res.ok) {
+            fetchedRiskMintsRef.current.delete(mint);
+            return null;
+          }
           return (await res.json()) as TokenRiskApiResponse;
         })
         .then((data) => {
@@ -208,6 +220,13 @@ export function RangeDriftWorkspace() {
     setFeeTierOverrideBps(null);
   }, [selectedPoolAddress]);
 
+  const selectedPool = useMemo(
+    () => pools.find((p) => p.address === selectedPoolAddress) ?? null,
+    [pools, selectedPoolAddress],
+  );
+
+  const selectedPoolInverted = Boolean(selectedPool?.isInverted);
+
   useEffect(() => {
     if (!selectedPoolAddress) {
       setCandles([]);
@@ -221,8 +240,9 @@ export function RangeDriftWorkspace() {
     setOhlcvLoading(true);
     setOhlcvError(null);
 
+    const tokenQuery = selectedPoolInverted ? "&token=quote" : "";
     fetch(
-      `/api/ohlcv?pool=${encodeURIComponent(selectedPoolAddress)}&days=${days}`,
+      `/api/ohlcv?pool=${encodeURIComponent(selectedPoolAddress)}&days=${days}${tokenQuery}`,
       { signal: controller.signal },
     )
       .then(async (res) => {
@@ -251,12 +271,7 @@ export function RangeDriftWorkspace() {
       });
 
     return () => controller.abort();
-  }, [selectedPoolAddress, days, ohlcvReloadNonce]);
-
-  const selectedPool = useMemo(
-    () => pools.find((p) => p.address === selectedPoolAddress) ?? null,
-    [pools, selectedPoolAddress],
-  );
+  }, [selectedPoolAddress, selectedPoolInverted, days, ohlcvReloadNonce]);
 
   // Fetch live Solana Mainnet RPC telemetry for selected pool
   useEffect(() => {
@@ -284,7 +299,7 @@ export function RangeDriftWorkspace() {
       })
       .then((data) => {
         setTelemetry(data);
-        if (!gasOverriddenByUser && data.estimatedRebalanceFeeUsd !== null) {
+        if (!gasOverriddenRef.current && data.estimatedRebalanceFeeUsd !== null) {
           setSolanaGasCostUsd(data.estimatedRebalanceFeeUsd);
         }
       })
@@ -302,7 +317,7 @@ export function RangeDriftWorkspace() {
       });
 
     return () => controller.abort();
-  }, [selectedPool, telemetryNonce, gasOverriddenByUser]);
+  }, [selectedPool, telemetryNonce]);
 
   const gasIsLiveRpc =
     !gasOverriddenByUser && telemetry?.estimatedRebalanceFeeUsd !== null && telemetry?.estimatedRebalanceFeeUsd !== undefined;

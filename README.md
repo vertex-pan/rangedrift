@@ -44,7 +44,8 @@ cp .env.example .env.local
 |---|---|---|
 | `COINGECKO_PRO_API_KEY` | No | Server-side CoinGecko Pro key (`x-cg-pro-api-key`) |
 | `COINGECKO_DEMO_API_KEY` | No | Server-side CoinGecko Demo key (`x-cg-demo-api-key`) |
-| `SOLANA_RPC_URL` | No | Defaults to `https://api.mainnet-beta.solana.com` |
+| `SOLANA_RPC_URL` | No | Server-side RPC URL (defaults to `https://api.mainnet-beta.solana.com` with public fallback) |
+| `NEXT_PUBLIC_SOLANA_RPC_URL` | No | Browser RPC URL for wallet Memo signing (defaults to `https://solana-rpc.publicnode.com` on mainnet) |
 | `NEXT_PUBLIC_SOLANA_NETWORK` | No | Defaults to `mainnet-beta` |
 
 ### Scripts
@@ -76,7 +77,7 @@ RangeDrift connects directly to Solana Mainnet JSON-RPC (`src/lib/solana/`) alon
 
 | Feature | Implementation | On-Chain Details |
 |---|---|---|
-| **Live Pool Telemetry & Program Verification** | `GET /api/solana/pool-telemetry?pool=&baseMint=` | Verifies pool account ownership on-chain against official CLMM Program IDs:<br>• Raydium CLMM: `CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK`<br>• Orca Whirlpools: `whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc`<br>• Meteora DLMM: `LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo`<br>Also checks mint authority, freeze authority, and current slot lag. |
+| **Live Pool Telemetry & Program Verification** | `GET /api/solana/pool-telemetry?pool=&baseMint=` | Verifies pool account ownership on-chain against official CLMM Program IDs:<br>• Raydium CLMM: `CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK`<br>• Orca Whirlpools: `whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc`<br>• Meteora DLMM: `LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo`<br>Also checks base mint decimals, mint authority, freeze authority, and live p75 priority fees. |
 | **Read-Only Wallet Balance Inspection** | `GET /api/solana/wallet-balance?wallet=&baseMint=&quoteMint=` | Displays live SOL, base token, and quote token balances for the connected wallet before entering a position. |
 | **On-Chain Memo Plan Receipt** | `src/lib/solana/memo-receipt.ts` | Optional 1-click transaction using Solana Memo v2 (`MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`) to record your verified LP range plan hash on-chain (user-signed; RangeDrift never requests swap/transfer approvals). |
 | **Protocol Deep Links** | `src/lib/solana/deeplinks.ts` | Opens the exact audited pool on Raydium, Orca, or Meteora to deploy liquidity externally. |

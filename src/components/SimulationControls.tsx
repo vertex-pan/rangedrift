@@ -67,8 +67,13 @@ export function SimulationControls({
   onResetGasToLive,
 }: SimulationControlsProps) {
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [capitalText, setCapitalText] = useState(String(capitalUsd));
   const [minText, setMinText] = useState("");
   const [maxText, setMaxText] = useState("");
+
+  useEffect(() => {
+    setCapitalText(String(capitalUsd));
+  }, [capitalUsd]);
 
   useEffect(() => {
     setMinText(formatNumericInput(pMin));
@@ -78,17 +83,18 @@ export function SimulationControls({
     setMaxText(formatNumericInput(pMax));
   }, [pMax]);
 
-  const lowerPctOffset = useMemo(() => {
+  const lowerPctActual = useMemo(() => {
     if (!entryPrice || !pMin || entryPrice <= 0) return -15;
-    const raw = ((pMin - entryPrice) / entryPrice) * 100;
-    return Math.min(-1, Math.max(-70, Math.round(raw * 2) / 2));
+    return Math.round(((pMin - entryPrice) / entryPrice) * 1000) / 10;
   }, [entryPrice, pMin]);
 
-  const upperPctOffset = useMemo(() => {
+  const upperPctActual = useMemo(() => {
     if (!entryPrice || !pMax || entryPrice <= 0) return 15;
-    const raw = ((pMax - entryPrice) / entryPrice) * 100;
-    return Math.max(1, Math.min(150, Math.round(raw * 2) / 2));
+    return Math.round(((pMax - entryPrice) / entryPrice) * 1000) / 10;
   }, [entryPrice, pMax]);
+
+  const lowerPctOffset = Math.min(-1, Math.max(-70, Math.round(lowerPctActual * 2) / 2));
+  const upperPctOffset = Math.max(1, Math.min(150, Math.round(upperPctActual * 2) / 2));
 
   const depositSplit = useMemo(() => {
     if (
@@ -174,13 +180,22 @@ export function SimulationControls({
           <div className="flex items-center gap-2">
             <input
               id="capital-usd-input"
-              type="number"
-              min={10}
-              step={50}
-              value={capitalUsd}
+              type="text"
+              inputMode="decimal"
+              value={capitalText}
               onChange={(e) => {
-                const v = Number(e.target.value);
-                if (Number.isFinite(v) && v > 0) onChangeCapitalUsd(v);
+                const raw = e.target.value;
+                setCapitalText(raw);
+                const v = Number(raw);
+                if (raw.trim() !== "" && Number.isFinite(v) && v > 0) {
+                  onChangeCapitalUsd(v);
+                }
+              }}
+              onBlur={() => {
+                const v = Number(capitalText);
+                if (!Number.isFinite(v) || v <= 0) {
+                  setCapitalText(String(capitalUsd));
+                }
               }}
               className="w-full rounded-md border border-terminal-border bg-terminal-bg px-3 py-1.5 font-mono text-xs text-slate-100 tabular-nums focus:border-signal-emerald/60 focus:outline-none"
             />
@@ -253,7 +268,7 @@ export function SimulationControls({
             <div className="mb-1 flex items-center justify-between font-mono text-[11px]">
               <span className="text-terminal-muted">Lower Bound (P_min)</span>
               <span className="text-signal-emerald tabular-nums">
-                {lowerPctOffset}% vs P₀
+                {lowerPctActual > 0 ? `+${lowerPctActual}` : lowerPctActual}% vs P₀
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -287,7 +302,7 @@ export function SimulationControls({
             <div className="mb-1 flex items-center justify-between font-mono text-[11px]">
               <span className="text-terminal-muted">Upper Bound (P_max)</span>
               <span className="text-signal-emerald tabular-nums">
-                +{upperPctOffset}% vs P₀
+                {upperPctActual >= 0 ? `+${upperPctActual}` : upperPctActual}% vs P₀
               </span>
             </div>
             <div className="flex items-center gap-2">
