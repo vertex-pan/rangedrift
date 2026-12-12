@@ -24,7 +24,7 @@ Concentrated liquidity boosts fee capture when price stays inside `[P_min, P_max
 RangeDrift runs **out of the box** using the unauthenticated GeckoTerminal public API (`mode: "public"`), and upgrades cleanly when you supply a CoinGecko Demo or Pro API key via `.env.local` (server-side only — never exposed to the browser).
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/vertex-pan/rangedrift.git
 cd rangedrift
 npm install
 npm run dev
