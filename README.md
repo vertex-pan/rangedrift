@@ -107,7 +107,7 @@ RangeDrift uses zero native binaries and zero databases, so it deploys to Vercel
 ## Demo & Screenshots
 
 - **Live URL:** [https://drift.woundcare.fun](https://drift.woundcare.fun)
-- **Demo Video (<= 3 min):** `<DEMO_VIDEO_URL>` *(replace with public YouTube / Loom / X link before submission)*
+- **Demo Video (<= 3 min):** [https://youtu.be/NoZOS6wA314](https://youtu.be/NoZOS6wA314)
 
 | Cross-DEX Pool Arena | Interactive OHLCV & Range Controls |
 |---|---|
