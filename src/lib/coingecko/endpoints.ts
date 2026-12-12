@@ -6,6 +6,7 @@ import {
   SOLANA_MINTS,
 } from "@/lib/constants";
 import { CoinGeckoClientError, fetchOnchainJson } from "@/lib/coingecko/client";
+import { fetchOnChainPoolFeeBpsMap } from "@/lib/solana/rpc";
 import {
   buildTokenRiskSummary,
   isValidSolanaAddress,
@@ -26,6 +27,30 @@ import type {
   RawTopHoldersResponse,
   TokenRiskApiResponse,
 } from "@/lib/coingecko/types";
+
+async function enrichPoolsWithOnChainFees(
+  pools: NormalizedPool[],
+): Promise<NormalizedPool[]> {
+  if (pools.length === 0) return pools;
+  const feeMap = await fetchOnChainPoolFeeBpsMap(pools.map((p) => p.address));
+  if (feeMap.size === 0) return pools;
+
+  return pools.map((pool) => {
+    const onChainFeeBps = feeMap.get(pool.address);
+    if (onChainFeeBps === undefined) return pool;
+    const estDailyFeeToTvlPct =
+      pool.tvlUsd > 0
+        ? ((pool.volume24hUsd * (onChainFeeBps / 10_000)) / pool.tvlUsd) * 100
+        : null;
+    return {
+      ...pool,
+      apiFeeTierBps: onChainFeeBps,
+      effectiveFeeTierBps: onChainFeeBps,
+      feeTierSource: "onchain",
+      estDailyFeeToTvlPct,
+    };
+  });
+}
 
 export async function fetchPoolsForCuratedPair(
   pairId: string,
@@ -56,10 +81,11 @@ export async function fetchPoolsForCuratedPair(
     .map((item) => normalizePoolItem(item, pair.baseMint, pair.quoteMint))
     .filter((pool): pool is NormalizedPool => pool !== null);
 
-  const pools = selectArenaPools(normalized, {
+  const selected = selectArenaPools(normalized, {
     minTvlUsd: CURATED_MIN_TVL_USD,
     maxPerDex: MAX_POOLS_PER_DEX,
   });
+  const pools = await enrichPoolsWithOnChainFees(selected);
 
   return {
     query: pair.label,
@@ -99,10 +125,11 @@ export async function fetchPoolsForCustomQuery(
     if (item) {
       const normalized = normalizePoolItem(item);
       if (normalized) {
+        const enriched = await enrichPoolsWithOnChainFees([normalized]);
         return {
           query,
           pairId: null,
-          pools: [normalized],
+          pools: enriched,
           meta: {
             mode: singlePoolRes.mode,
             sourceEndpoints: [singlePoolRes.endpoint],
@@ -129,10 +156,11 @@ export async function fetchPoolsForCustomQuery(
     .map((item) => normalizePoolItem(item))
     .filter((pool): pool is NormalizedPool => pool !== null);
 
-  const pools = selectArenaPools(normalized, {
+  const selected = selectArenaPools(normalized, {
     minTvlUsd: 0,
     maxPerDex: MAX_POOLS_PER_DEX,
   });
+  const pools = await enrichPoolsWithOnChainFees(selected);
 
   return {
     query,
@@ -152,6 +180,7 @@ export async function fetchPoolOhlcv(
   poolAddress: string,
   days: 7 | 14 | 30,
   token: "base" | "quote" = "base",
+  currency: "usd" | "token" = "usd",
 ): Promise<OhlcvApiResponse> {
   const pool = poolAddress.trim();
   if (!isValidSolanaAddress(pool)) {
@@ -160,7 +189,8 @@ export async function fetchPoolOhlcv(
 
   const limit = days === 7 ? 168 : days === 14 ? 336 : 720;
   const tokenParam = token === "quote" ? "&token=quote" : "";
-  const path = `/networks/solana/pools/${pool}/ohlcv/hour?aggregate=1&limit=${limit}${tokenParam}`;
+  const currencyParam = currency === "token" ? "&currency=token" : "";
+  const path = `/networks/solana/pools/${pool}/ohlcv/hour?aggregate=1&limit=${limit}${tokenParam}${currencyParam}`;
 
   const res = await fetchOnchainJson<RawOhlcvResponse>(path, CACHE_TTL_MS.ohlcv);
   const candles = normalizeOhlcvList(res.data?.data?.attributes?.ohlcv_list);

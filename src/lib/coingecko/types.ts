@@ -1,7 +1,7 @@
 import type { DexId } from "@/lib/constants";
 
 export type DataMode = "pro" | "demo" | "public";
-export type FeeTierSource = "api" | "protocol_default";
+export type FeeTierSource = "onchain" | "api" | "protocol_default";
 export type AuthorityStatus = "disabled" | "enabled" | "unknown";
 export type RiskLevel = "low" | "moderate" | "elevated" | "unknown";
 

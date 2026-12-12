@@ -434,9 +434,11 @@ export function SimulationControls({
                     <span className="text-slate-300">
                       {feeTierIsOverridden
                         ? "Custom"
-                        : pool?.feeTierSource === "api"
-                          ? "API"
-                          : "Default"}
+                        : pool?.feeTierSource === "onchain"
+                          ? "On-Chain"
+                          : pool?.feeTierSource === "api"
+                            ? "API"
+                            : "Default"}
                     </span>
                   </span>
                   {feeTierIsOverridden && (

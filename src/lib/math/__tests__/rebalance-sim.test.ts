@@ -126,6 +126,37 @@ describe("Rebalance Trap simulation engine", () => {
     expect(lazyHold.breakevenDays).not.toBeNull();
     expect(res.mathAudit.concentrationMultiplier).toBeGreaterThan(1);
   });
+
+  it("handles non-stablecoin quote pairs (e.g. JUP/SOL) in quote units and preserves USD accounting identity", () => {
+    const candles = makeCandles(
+      [0.005, 0.0052, 0.0056, 0.0061, 0.0055, 0.0048, 0.0044, 0.0051],
+      100_000,
+    );
+    const res = runRebalanceSimulation({
+      candles,
+      capitalUsd: 1500,
+      pMin: 0.0046,
+      pMax: 0.0055,
+      poolTvlUsd: 500_000,
+      feeTierBps: 25,
+      rebalanceTriggerHours: 1,
+      quotePriceUsd: 150,
+    });
+
+    const { lazyHold, hodl, activeRebalance } = res.strategies;
+    expect(res.mathAudit.quotePriceUsd).toBe(150);
+    expect(res.rebalanceEvents.length).toBeGreaterThanOrEqual(1);
+    expect(lazyHold.finalValueUsd - hodl.finalValueUsd).toBeCloseTo(
+      lazyHold.feesEarnedUsd + lazyHold.impermanentLossUsd,
+      6,
+    );
+    expect(activeRebalance.finalValueUsd - hodl.finalValueUsd).toBeCloseTo(
+      activeRebalance.feesEarnedUsd +
+        activeRebalance.impermanentLossUsd -
+        activeRebalance.rebalanceCostUsd,
+      6,
+    );
+  });
 });
 
 describe("Volatility-driven range presets", () => {

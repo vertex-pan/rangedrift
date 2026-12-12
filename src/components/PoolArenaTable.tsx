@@ -83,23 +83,28 @@ function getRiskAppearance(risk: TokenRiskSummary | null | undefined, loading: b
 }
 
 function FeeTierDisplay({ pool }: { pool: NormalizedPool }) {
+  const isOnChain = pool.feeTierSource === "onchain";
   const isApi = pool.feeTierSource === "api";
   return (
     <div className="inline-flex items-center gap-1.5 font-mono tabular-nums">
       <span className="text-slate-100">{formatBps(pool.effectiveFeeTierBps)}</span>
       <span
         title={
-          isApi
-            ? "Parsed from CoinGecko/pool metadata"
-            : "Protocol default fee tier (editable in Simulation Controls)"
+          isOnChain
+            ? "Decoded live from Solana pool state account"
+            : isApi
+              ? "Parsed from CoinGecko/pool metadata"
+              : "Protocol default fee tier (editable in Simulation Controls)"
         }
         className={`rounded border px-1 py-0.5 text-[10px] uppercase ${
-          isApi
-            ? "border-signal-sky/40 bg-signal-sky/10 text-signal-sky"
-            : "border-terminal-border bg-terminal-elevated text-terminal-muted"
+          isOnChain
+            ? "border-signal-emerald/40 bg-signal-emerald/10 text-signal-emerald"
+            : isApi
+              ? "border-signal-sky/40 bg-signal-sky/10 text-signal-sky"
+              : "border-terminal-border bg-terminal-elevated text-terminal-muted"
         }`}
       >
-        {isApi ? "API" : "Default"}
+        {isOnChain ? "On-Chain" : isApi ? "API" : "Default"}
       </span>
     </div>
   );
@@ -214,7 +219,7 @@ export function PoolArenaTable({
                 rel="noopener noreferrer"
                 className="text-signal-emerald hover:underline"
               >
-                Data by CoinGecko
+                Data by CoinGecko API
               </a>
             </>
           )}

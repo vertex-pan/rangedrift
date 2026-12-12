@@ -255,9 +255,11 @@ export function InspectMathDrawer({
                   {formatBps(mathAudit.feeTierBps)} (
                   {feeTierIsOverridden
                     ? "Custom"
-                    : pool?.feeTierSource === "api"
-                      ? "API"
-                      : "Default"}
+                    : pool?.feeTierSource === "onchain"
+                      ? "On-Chain"
+                      : pool?.feeTierSource === "api"
+                        ? "API"
+                        : "Default"}
                   ) · {formatBps(mathAudit.slippageBps)}
                 </div>
               </div>

@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { describe, expect, it } from "vitest";
 import { PublicKey } from "@solana/web3.js";
 import { SOLANA_MINTS } from "@/lib/constants";
@@ -15,7 +16,11 @@ import {
 } from "@/lib/solana/memo-receipt";
 import {
   computeRebalanceFeeEstimate,
+  decodeOnChainPoolFeeBps,
+  decodeRaydiumAmmConfigFeeBps,
   matchClmmProgramOwner,
+  METEORA_DLMM_PROGRAM_ID,
+  ORCA_WHIRLPOOL_PROGRAM_ID,
   sanitizeRpcErrorMessage,
 } from "@/lib/solana/rpc";
 
@@ -137,5 +142,20 @@ describe("Solana integration helpers", () => {
     expect(clean).not.toContain("helius-rpc.com");
     expect(clean).not.toContain("abcdef");
     expect(clean).toContain("[RPC_URL]");
+  });
+
+  it("decodes exact on-chain fee tiers for Orca Whirlpools, Meteora DLMM, and Raydium CLMM", () => {
+    const orcaBuf = Buffer.alloc(64);
+    orcaBuf.writeUInt16LE(400, 45); // 400 hundredths of bps = 4 bps (0.04%)
+    expect(decodeOnChainPoolFeeBps(ORCA_WHIRLPOOL_PROGRAM_ID, orcaBuf)).toBe(4);
+
+    const meteoraBuf = Buffer.alloc(96);
+    meteoraBuf.writeUInt16LE(10_000, 8); // baseFactor = 10000
+    meteoraBuf.writeUInt16LE(4, 80); // binStep = 4 => 4 bps
+    expect(decodeOnChainPoolFeeBps(METEORA_DLMM_PROGRAM_ID, meteoraBuf)).toBe(4);
+
+    const rayCfgBuf = Buffer.alloc(64);
+    rayCfgBuf.writeUInt32LE(2500, 47); // 2500 hundredths of bps = 25 bps (0.25%)
+    expect(decodeRaydiumAmmConfigFeeBps(rayCfgBuf)).toBe(25);
   });
 });

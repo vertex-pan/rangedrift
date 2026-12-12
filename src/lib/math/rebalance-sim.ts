@@ -20,6 +20,7 @@ export interface SimulationInput {
   rebalanceTriggerHours?: number;
   slippageBps?: number;
   solanaGasCostUsd?: number;
+  quotePriceUsd?: number;
 }
 
 export interface RebalanceEvent {
@@ -80,6 +81,7 @@ export interface MathAuditMetadata {
   slippageBps: number;
   rebalanceTriggerHours: number;
   solanaGasCostUsd: number;
+  quotePriceUsd: number;
   benchmark5050FinalUsd: number;
   benchmark100BaseFinalUsd: number;
   formulas: {
@@ -132,24 +134,33 @@ export function runRebalanceSimulation(
   const triggerHours = Math.max(1, Math.round(input.rebalanceTriggerHours ?? 2));
   const slippageBps = Math.max(0, input.slippageBps ?? 25);
   const solanaGasCostUsd = Math.max(0, input.solanaGasCostUsd ?? 0.02);
+  const quotePriceUsd =
+    input.quotePriceUsd !== undefined &&
+    Number.isFinite(input.quotePriceUsd) &&
+    input.quotePriceUsd > 0
+      ? input.quotePriceUsd
+      : 1;
+
+  const capitalQuote = capitalUsd / quotePriceUsd;
+  const gasQuote = solanaGasCostUsd / quotePriceUsd;
 
   const entryPrice = candles[0].close;
-  const initialPos = computeInitialPosition(capitalUsd, entryPrice, pMin, pMax);
+  const initialPos = computeInitialPosition(capitalQuote, entryPrice, pMin, pMax);
   const rangeMultiplier = Math.max(1.001, Math.sqrt(pMax / pMin));
   const initialConcentration = computeConcentrationMultiplier(pMin, pMax);
 
   // HODL benchmark holds the exact initial token basket (x0 base + y0 quote)
   const hodlBaseAmount = initialPos.baseAmount;
-  const hodlQuoteUsd = initialPos.quoteUsd;
+  const hodlQuoteAmt = initialPos.quoteUsd;
 
   // Additional reference benchmarks for Inspect Math transparency
-  const ref5050Base = (capitalUsd * 0.5) / entryPrice;
-  const ref5050Quote = capitalUsd * 0.5;
-  const ref100Base = capitalUsd / entryPrice;
+  const ref5050Base = (capitalQuote * 0.5) / entryPrice;
+  const ref5050Quote = capitalQuote * 0.5;
+  const ref100Base = capitalQuote / entryPrice;
 
   // Lazy Hold state (stationary [pMin, pMax])
   const lazyLiquidity = initialPos.liquidity;
-  let lazyFeesUsd = 0;
+  let lazyFeesQuote = 0;
   let lazyInRangeHours = 0;
 
   // Active Rebalance state
@@ -158,11 +169,11 @@ export function runRebalanceSimulation(
   let curPMax = pMax;
   let segmentEntryBase = initialPos.baseAmount;
   let segmentEntryQuote = initialPos.quoteUsd;
-  let activeFeesUsd = 0;
+  let activeFeesQuote = 0;
   let activeInRangeHours = 0;
   let consecutiveOutOfRange = 0;
-  let totalRebalanceCostUsd = 0;
-  let totalRealizedIlDeltaUsd = 0;
+  let totalRebalanceCostQuote = 0;
+  let totalRealizedIlDeltaQuote = 0;
 
   const rebalanceEvents: RebalanceEvent[] = [];
   const series: SimulationSeriesPoint[] = [];
@@ -170,7 +181,7 @@ export function runRebalanceSimulation(
   for (let i = 0; i < candles.length; i += 1) {
     const candle = candles[i];
     const pNow = candle.close;
-    const hodlUsd = hodlBaseAmount * pNow + hodlQuoteUsd;
+    const hodlQuote = hodlBaseAmount * pNow + hodlQuoteAmt;
 
     // 1. Lazy Hold step
     const lazySnap = computePositionAtPrice(lazyLiquidity, pNow, pMin, pMax);
@@ -183,16 +194,17 @@ export function runRebalanceSimulation(
     if (lazySnap.inRange) {
       lazyInRangeHours += 1;
     }
-    lazyFeesUsd += computeCandleFeeUsd({
+    const lazyFeeUsdThisCandle = computeCandleFeeUsd({
       candleVolumeUsd: candle.volume,
       feeTierBps,
-      positionValueUsd: lazySnap.valueUsd,
+      positionValueUsd: lazySnap.valueUsd * quotePriceUsd,
       poolTvlUsd,
       activeLiquidityRatio,
       inRangeFraction: lazyOverlap,
       concentrationMultiplier: initialConcentration,
     });
-    const lazyHoldUsd = lazySnap.valueUsd + lazyFeesUsd;
+    lazyFeesQuote += lazyFeeUsdThisCandle / quotePriceUsd;
+    const lazyHoldQuote = lazySnap.valueUsd + lazyFeesQuote;
 
     // 2. Active Rebalance step
     let activeSnap = computePositionAtPrice(
@@ -215,21 +227,23 @@ export function runRebalanceSimulation(
     }
 
     const activeConcentration = computeConcentrationMultiplier(curPMin, curPMax);
-    activeFeesUsd += computeCandleFeeUsd({
+    const activeFeeUsdThisCandle = computeCandleFeeUsd({
       candleVolumeUsd: candle.volume,
       feeTierBps,
-      positionValueUsd: activeSnap.valueUsd,
+      positionValueUsd: activeSnap.valueUsd * quotePriceUsd,
       poolTvlUsd,
       activeLiquidityRatio,
       inRangeFraction: activeOverlap,
       concentrationMultiplier: activeConcentration,
     });
+    activeFeesQuote += activeFeeUsdThisCandle / quotePriceUsd;
 
     let rebalanced = false;
+    const minResidualQuote = 0.01 / quotePriceUsd;
     const canRebalance =
       consecutiveOutOfRange >= triggerHours &&
       i < candles.length - 1 &&
-      activeSnap.valueUsd > solanaGasCostUsd + 0.01;
+      activeSnap.valueUsd > gasQuote + minResidualQuote;
 
     if (canRebalance) {
       const oldPMin = curPMin;
@@ -237,30 +251,29 @@ export function runRebalanceSimulation(
       const newPMin = pNow / rangeMultiplier;
       const newPMax = pNow * rangeMultiplier;
 
-      const capitalBeforeUsd = activeSnap.valueUsd;
+      const capitalBeforeQuote = activeSnap.valueUsd;
       const targetPos = computeInitialPosition(
-        capitalBeforeUsd,
+        capitalBeforeQuote,
         pNow,
         newPMin,
         newPMax,
       );
 
-      const swapVolumeUsd =
+      const swapVolumeQuote =
         Math.abs(targetPos.baseAmount - activeSnap.baseAmount) * pNow;
-      const rawSwapCostUsd =
-        swapVolumeUsd * ((feeTierBps + slippageBps) / 10_000);
-      const gasCostUsd = solanaGasCostUsd;
-      const maxDeductible = Math.max(0, capitalBeforeUsd - 0.01);
-      const totalCostUsd = Math.min(maxDeductible, rawSwapCostUsd + gasCostUsd);
-      const swapCostUsd = Math.max(0, totalCostUsd - gasCostUsd);
+      const rawSwapCostQuote =
+        swapVolumeQuote * ((feeTierBps + slippageBps) / 10_000);
+      const maxDeductibleQuote = Math.max(0, capitalBeforeQuote - minResidualQuote);
+      const totalCostQuote = Math.min(maxDeductibleQuote, rawSwapCostQuote + gasQuote);
+      const swapCostQuote = Math.max(0, totalCostQuote - gasQuote);
 
-      const realizedIlDeltaUsd =
-        capitalBeforeUsd - (segmentEntryBase * pNow + segmentEntryQuote);
-      totalRealizedIlDeltaUsd += realizedIlDeltaUsd;
+      const realizedIlDeltaQuote =
+        capitalBeforeQuote - (segmentEntryBase * pNow + segmentEntryQuote);
+      totalRealizedIlDeltaQuote += realizedIlDeltaQuote;
 
-      const capitalAfterUsd = capitalBeforeUsd - totalCostUsd;
+      const capitalAfterQuote = capitalBeforeQuote - totalCostQuote;
       const nextPos = computeInitialPosition(
-        capitalAfterUsd,
+        capitalAfterQuote,
         pNow,
         newPMin,
         newPMax,
@@ -272,7 +285,7 @@ export function runRebalanceSimulation(
       segmentEntryBase = nextPos.baseAmount;
       segmentEntryQuote = nextPos.quoteUsd;
       consecutiveOutOfRange = 0;
-      totalRebalanceCostUsd += totalCostUsd;
+      totalRebalanceCostQuote += totalCostQuote;
       rebalanced = true;
 
       activeSnap = computePositionAtPrice(
@@ -290,24 +303,24 @@ export function runRebalanceSimulation(
         oldPMax,
         newPMin,
         newPMax,
-        swapVolumeUsd,
-        swapCostUsd,
-        gasCostUsd,
-        totalCostUsd,
-        realizedIlDeltaUsd,
-        capitalBeforeUsd,
-        capitalAfterUsd,
+        swapVolumeUsd: swapVolumeQuote * quotePriceUsd,
+        swapCostUsd: swapCostQuote * quotePriceUsd,
+        gasCostUsd: gasQuote * quotePriceUsd,
+        totalCostUsd: totalCostQuote * quotePriceUsd,
+        realizedIlDeltaUsd: realizedIlDeltaQuote * quotePriceUsd,
+        capitalBeforeUsd: capitalBeforeQuote * quotePriceUsd,
+        capitalAfterUsd: capitalAfterQuote * quotePriceUsd,
       });
     }
 
-    const activeRebalanceUsd = activeSnap.valueUsd + activeFeesUsd;
+    const activeRebalanceQuote = activeSnap.valueUsd + activeFeesQuote;
 
     series.push({
       ts: candle.ts,
       price: pNow,
-      activeRebalanceUsd,
-      lazyHoldUsd,
-      hodlUsd,
+      activeRebalanceUsd: activeRebalanceQuote * quotePriceUsd,
+      lazyHoldUsd: lazyHoldQuote * quotePriceUsd,
+      hodlUsd: hodlQuote * quotePriceUsd,
       activePMin: curPMin,
       activePMax: curPMax,
       rebalanced,
@@ -334,13 +347,17 @@ export function runRebalanceSimulation(
   const hodlFinalUsd = finalPoint.hodlUsd;
   const lazyFinalUsd = finalPoint.lazyHoldUsd;
   const activeFinalUsd = finalPoint.activeRebalanceUsd;
+  const lazyFeesUsd = lazyFeesQuote * quotePriceUsd;
+  const activeFeesUsd = activeFeesQuote * quotePriceUsd;
+  const totalRebalanceCostUsd = totalRebalanceCostQuote * quotePriceUsd;
+  const totalRealizedIlDeltaUsd = totalRealizedIlDeltaQuote * quotePriceUsd;
 
   // Exact identities:
   // lazyHold.finalValue - hodl.finalValue === lazyFees + lazyIL
   // active.finalValue - hodl.finalValue === activeFees + activeIL - totalRebalanceCost
-  const lazyIlUsd = lazyFinalSnap.valueUsd - hodlFinalUsd;
+  const lazyIlUsd = lazyFinalSnap.valueUsd * quotePriceUsd - hodlFinalUsd;
   const activeIlUsd =
-    activeFinalSnap.valueUsd + totalRebalanceCostUsd - hodlFinalUsd;
+    activeFinalSnap.valueUsd * quotePriceUsd + totalRebalanceCostUsd - hodlFinalUsd;
 
   const windowDays = Math.max(1 / 24, totalCandles / 24);
   const computeBreakevenDays = (
@@ -422,7 +439,7 @@ export function runRebalanceSimulation(
       finalPrice,
       candleCount: totalCandles,
       initialBaseAmount: initialPos.baseAmount,
-      initialQuoteUsd: initialPos.quoteUsd,
+      initialQuoteUsd: initialPos.quoteUsd * quotePriceUsd,
       initialBaseSharePct: initialPos.baseSharePct,
       initialQuoteSharePct: initialPos.quoteSharePct,
       rangeMultiplier,
@@ -433,8 +450,9 @@ export function runRebalanceSimulation(
       slippageBps,
       rebalanceTriggerHours: triggerHours,
       solanaGasCostUsd,
-      benchmark5050FinalUsd: ref5050Base * finalPrice + ref5050Quote,
-      benchmark100BaseFinalUsd: ref100Base * finalPrice,
+      quotePriceUsd,
+      benchmark5050FinalUsd: (ref5050Base * finalPrice + ref5050Quote) * quotePriceUsd,
+      benchmark100BaseFinalUsd: ref100Base * finalPrice * quotePriceUsd,
       formulas: {
         depositSplit:
           "L = capital / ((1/sqrt(P0) - 1/sqrt(P_max))*P0 + (sqrt(P0) - sqrt(P_min)))",

@@ -235,8 +235,8 @@ export function StrategyVerdictPanel({
           {pool &&
             pool.quoteSymbol !== "USDC" &&
             pool.quoteSymbol !== "USDT" && (
-              <p className="mt-1 font-mono text-[10px] text-signal-amber/90">
-                Note: Non-stablecoin quote ({pool.quoteSymbol}) — candles &amp; PnL are normalized to USD proxy pricing.
+              <p className="mt-1 font-mono text-[10px] text-signal-emerald/90">
+                Quote-denominated ({pool.quoteSymbol}) range &amp; IL replay · PnL converted to USD at current {pool.quoteSymbol} price.
               </p>
             )}
         </div>

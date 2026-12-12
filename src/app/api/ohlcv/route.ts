@@ -18,6 +18,8 @@ export async function GET(request: NextRequest) {
   const days = parseDays(searchParams.get("days")?.trim() ?? null);
   const tokenParam = searchParams.get("token")?.trim().toLowerCase();
   const token: "base" | "quote" = tokenParam === "quote" ? "quote" : "base";
+  const currencyParam = searchParams.get("currency")?.trim().toLowerCase();
+  const currency: "usd" | "token" = currencyParam === "token" ? "token" : "usd";
 
   if (!pool) {
     return NextResponse.json(
@@ -34,7 +36,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const payload = await fetchPoolOhlcv(pool, days, token);
+    const payload = await fetchPoolOhlcv(pool, days, token, currency);
     return NextResponse.json(payload);
   } catch (err) {
     return jsonErrorResponse(err);

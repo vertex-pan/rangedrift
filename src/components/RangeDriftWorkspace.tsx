@@ -226,6 +226,11 @@ export function RangeDriftWorkspace() {
   );
 
   const selectedPoolInverted = Boolean(selectedPool?.isInverted);
+  const isNonStableQuote = Boolean(
+    selectedPool &&
+      selectedPool.quoteSymbol !== "USDC" &&
+      selectedPool.quoteSymbol !== "USDT",
+  );
 
   useEffect(() => {
     if (!selectedPoolAddress) {
@@ -241,8 +246,9 @@ export function RangeDriftWorkspace() {
     setOhlcvError(null);
 
     const tokenQuery = selectedPoolInverted ? "&token=quote" : "";
+    const currencyQuery = isNonStableQuote ? "&currency=token" : "";
     fetch(
-      `/api/ohlcv?pool=${encodeURIComponent(selectedPoolAddress)}&days=${days}${tokenQuery}`,
+      `/api/ohlcv?pool=${encodeURIComponent(selectedPoolAddress)}&days=${days}${tokenQuery}${currencyQuery}`,
       { signal: controller.signal },
     )
       .then(async (res) => {
@@ -271,7 +277,7 @@ export function RangeDriftWorkspace() {
       });
 
     return () => controller.abort();
-  }, [selectedPoolAddress, selectedPoolInverted, days, ohlcvReloadNonce]);
+  }, [selectedPoolAddress, selectedPoolInverted, isNonStableQuote, days, ohlcvReloadNonce]);
 
   // Fetch live Solana Mainnet RPC telemetry for selected pool
   useEffect(() => {
@@ -351,6 +357,21 @@ export function RangeDriftWorkspace() {
   const effectiveFeeTierBps =
     feeTierOverrideBps ?? selectedPool?.effectiveFeeTierBps ?? 25;
 
+  const quotePriceUsd = useMemo(() => {
+    if (!selectedPool || !isNonStableQuote) return 1;
+    if (
+      selectedPool.priceUsd &&
+      selectedPool.priceUsd > 0 &&
+      selectedPool.priceInQuote &&
+      selectedPool.priceInQuote > 0
+    ) {
+      return selectedPool.priceUsd / selectedPool.priceInQuote;
+    }
+    return telemetry?.solPriceUsd && telemetry.solPriceUsd > 0
+      ? telemetry.solPriceUsd
+      : 1;
+  }, [selectedPool, isNonStableQuote, telemetry]);
+
   const simulation = useMemo(() => {
     if (
       !selectedPool ||
@@ -375,6 +396,7 @@ export function RangeDriftWorkspace() {
         rebalanceTriggerHours,
         slippageBps,
         solanaGasCostUsd,
+        quotePriceUsd,
       });
     } catch {
       return null;
@@ -390,6 +412,7 @@ export function RangeDriftWorkspace() {
     rebalanceTriggerHours,
     slippageBps,
     solanaGasCostUsd,
+    quotePriceUsd,
   ]);
 
   const handleSelectPair = useCallback(

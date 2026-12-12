@@ -262,6 +262,16 @@ export function RangeOhlcvChart({
               {pool.name} · {pool.dexName}
             </span>
           )}
+          {!loading &&
+            candles.length > 0 &&
+            candles.length < Math.floor(days * 24 * 0.85) && (
+              <span
+                title={`Returned ${candles.length} hourly candles out of ${days * 24} expected`}
+                className="rounded border border-signal-amber/40 bg-signal-amber/10 px-2 py-0.5 font-mono text-[10px] text-signal-amber"
+              >
+                Partial data ({candles.length}h / {days * 24}h)
+              </span>
+            )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -710,7 +720,7 @@ export function RangeOhlcvChart({
             rel="noopener noreferrer"
             className="text-signal-emerald hover:underline"
           >
-            OHLCV by CoinGecko
+            OHLCV by CoinGecko API
           </a>
         </div>
       </div>
