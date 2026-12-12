@@ -75,6 +75,13 @@ function getRiskAppearance(risk: TokenRiskSummary | null | undefined, loading: b
       Icon: ShieldAlert,
     };
   }
+  if (risk.riskLevel === "partial") {
+    return {
+      label: "Partial Data",
+      badgeClass: "border-signal-amber/40 bg-signal-amber/10 text-signal-amber",
+      Icon: ShieldQuestion,
+    };
+  }
   return {
     label: "Low Risk",
     badgeClass: "border-signal-emerald/50 bg-signal-emerald/10 text-signal-emerald",

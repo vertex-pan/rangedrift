@@ -326,6 +326,11 @@ export function buildTokenRiskSummary(input: {
     input.freezeAuthority === "unknown"
   ) {
     riskLevel = "unknown";
+  } else if (
+    input.mintAuthority === "unknown" ||
+    input.freezeAuthority === "unknown"
+  ) {
+    riskLevel = "partial";
   }
 
   return {

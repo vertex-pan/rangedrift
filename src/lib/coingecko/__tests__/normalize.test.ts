@@ -216,6 +216,18 @@ describe("CoinGecko normalization & anti-spam guards", () => {
     expect(elevated.flags).toContain("Top-10 holders control 55.4%");
     expect(elevated.flags).toContain("Young pool (2d old)");
     expect(elevated.flags).toContain("Low GT score (42.0)");
+
+    const partial = buildTokenRiskSummary({
+      mint: SOLANA_MINTS.JUP,
+      name: "Partial Token",
+      symbol: "PART",
+      gtScore: 80,
+      mintAuthority: "unknown",
+      freezeAuthority: "unknown",
+      top10HolderPct: null,
+      topHoldersAvailable: false,
+    });
+    expect(partial.riskLevel).toBe("partial");
   });
 });
 
